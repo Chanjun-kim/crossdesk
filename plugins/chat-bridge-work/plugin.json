@@ -1,0 +1,20 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "chat-bridge-work",
+  "version": "0.1.12",
+  "description": "Connect a Work chat to a Cowork chat through the existing personal Crossdesk connector.",
+  "author": {
+    "name": "Chanjun-kim"
+  },
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Chat Bridge for Work",
+        "shortDescription": "Connect a Work chat to Cowork",
+        "longDescription": "Join a Chat Bridge case and enable automatic Work replies for that case.",
+        "developerName": "Chanjun-kim",
+        "category": "Productivity"
+      }
+    }
+  }
+}

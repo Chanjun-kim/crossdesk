@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local `wrangler dev`, or set BRIDGE_TOKEN as a Worker Secret in Cloudflare Dashboard.
+# Generate a strong URL-safe secret (32+ chars matching ^[A-Za-z0-9_-]{32,}$):
+#   python3 -c 'import secrets; print(secrets.token_urlsafe(32))'
+BRIDGE_TOKEN=

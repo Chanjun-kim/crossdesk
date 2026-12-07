@@ -1,0 +1,34 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "crossdesk-bridge",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-01-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Optional: uncomment and replace with your own Cloudflare-managed domain
+  // "routes": [
+  //   { "pattern": "crossdesk.example.com", "custom_domain": true }
+  // ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "VAULT",
+        "class_name": "CrossdeskVault"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["CrossdeskVault"]
+    }
+  ],
+  "vars": {
+    "CONNECTOR_LABEL": "Crossdesk",
+    "CALLBACK_HOST_ALLOWLIST": "connectors.api.openai.com",
+    "ALLOW_CODE_RECOVERY": "true",
+    "MESSAGE_TTL_SECONDS": "3600",
+    "READ_GRACE_SECONDS": "900",
+    "CASE_IDLE_SECONDS": "86400"
+  }
+}

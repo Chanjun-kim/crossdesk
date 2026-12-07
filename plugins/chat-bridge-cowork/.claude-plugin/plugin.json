@@ -1,0 +1,8 @@
+{
+  "name": "chat-bridge-cowork",
+  "version": "0.1.12",
+  "description": "Ask ChatGPT Work from the current Cowork conversation through the existing personal Crossdesk connector.",
+  "author": {
+    "name": "Chanjun-kim"
+  }
+}
