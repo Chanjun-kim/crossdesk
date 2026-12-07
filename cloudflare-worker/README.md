@@ -57,7 +57,9 @@ For document editing, connect Google Drive in both apps with access to the same 
 
 ## Data and access
 
-The Worker handles MCP requests. Its SQLite-backed Durable Object stores pairing state, webhook signing material, message bodies and replies. By default, a body is available for up to one hour. A peer read shortens that to at most 15 more minutes. An alarm cleans up expired data. The default idle-case window is 24 hours. Chat history, Drive files, provider logs and backups have separate retention settings. Usage is billed to your Cloudflare account. [Configuration](wrangler.jsonc) · [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) · [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)
+The Worker handles MCP requests. Its SQLite-backed Durable Object stores pairing state, webhook signing material, message bodies and replies. By default, a body is available for up to one hour. A peer read shortens that to at most 15 more minutes. An alarm cleans up expired data. Chat history, Drive files, provider logs and backups have separate retention settings. Usage is billed to your Cloudflare account. [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) · [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)
+
+The deployment configuration keeps a chat pair for 30 days after its last Crossdesk activity. Sending a task or checking its status restarts that period. Automatic Work subscription renewals do not extend it. To apply the new window to an older deployment, set `CASE_IDLE_SECONDS` to `2592000` in your Worker configuration and redeploy. If a pairing has already expired, pair the same chats again with a fresh code. [Worker configuration](wrangler.jsonc)
 
 Use one deployment per person. With the default `ALLOW_CODE_RECOVERY=true`, anyone with the connector URL and a valid case code can recover either chat's role. Keep both private. To rotate the URL, set a new `BRIDGE_TOKEN`, update both connectors, and check the Work subscription again.
 

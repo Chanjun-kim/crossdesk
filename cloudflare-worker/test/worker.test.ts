@@ -1163,6 +1163,13 @@ describe("Crossdesk Cloudflare Worker + SQLite Durable Object", () => {
 
     // 2. Idle case past CASE_IDLE_SECONDS cannot be revived BEFORE alarm runs (membership, join, commitSubscribe, start replay)
     const idlePair = await createJoinedPair("idle-pre-alarm");
+    const thirtyDays = 30 * 24 * 60 * 60;
+    await runInDurableObject(stub, async (_inst, state) => {
+      const lastActive = Date.now() / 1000 - thirtyDays + 60;
+      state.storage.sql.exec("UPDATE bridge_invitation SET last_active = ? WHERE code = ?", lastActive, idlePair.code);
+    });
+    const beforeDeadline = await callTool("get_bridge_work_status", { session_token: idlePair.cwTok });
+    expect(beforeDeadline.structuredContent?.joined).toBe(true);
     const idlePrep = await stub.prepareSubscribe(
       "bridge.work_requested",
       { code: idlePair.code, session_token: idlePair.wkTok },
@@ -1171,7 +1178,8 @@ describe("Crossdesk Cloudflare Worker + SQLite Durable Object", () => {
       60_000,
     );
     await runInDurableObject(stub, async (_inst, state) => {
-      state.storage.sql.exec("UPDATE bridge_invitation SET last_active = ? WHERE code = ?", 1, idlePair.code);
+      const lastActive = Math.floor(Date.now() / 1000) - thirtyDays;
+      state.storage.sql.exec("UPDATE bridge_invitation SET last_active = ? WHERE code = ?", lastActive, idlePair.code);
     });
     // commitSubscribe rejects idle-expired case and deletes it
     await runInDurableObject(stub, async (instance) => {
