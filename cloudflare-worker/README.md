@@ -4,17 +4,54 @@ Crossdesk lets Claude Cowork send a task to a paired ChatGPT Work chat and recei
 
 ## Set up and test
 
-You need a private custom connector in each app and permission to create Work event automations. To get help, give an assistant this repository URL and ask it to walk you through setup. Enter secrets yourself in the provider settings.
+Before starting, look for **Add custom MCP server** under **Plugins → +** in ChatGPT web and **Add custom connector** under **Customize → Connectors → + Add** in Claude. If an option is missing, check that your account can add custom connectors in that app. Work also needs permission to create automations.
 
-1. **Prepare the server.** If you have a personal Crossdesk Worker, reuse its connector URL. Otherwise, generate 48 random letters and digits in your password manager. Use the button below with your Cloudflare and GitHub or GitLab accounts. Choose an unused Worker name and enter the saved key as `BRIDGE_TOKEN`. If the wizard skips that field, add it as a **Secret** under the Worker's **Settings → Variables and Secrets** and apply the change.
+If both apps already have your Crossdesk connector, go to step 4. If you have your private connector URL, go to step 3.
 
-   [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Chanjun-kim/crossdesk/tree/main/cloudflare-worker)
+### 1. Make a key for your server
 
-2. **Connect both apps.** Enter `https://<worker>.<subdomain>.workers.dev/mcp/<BRIDGE_TOKEN>` only in the two private connectors, both named `Crossdesk`. Use your deployed host and saved key, with a single slash before `mcp`.
-   - **ChatGPT web:** open **Plugins → + → Add custom MCP server**, select **None** for authentication, choose **Create as a plugin**, and install it if prompted. [ChatGPT connection guide](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
-   - **Claude:** open **Customize → Connectors → + Add → Add custom connector**, choose **No sign-in**, then enable Crossdesk under **+ → Connectors** in your Cowork chat. [Claude connection guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
-3. **Pair the chats.** In Cowork, ask “Use Crossdesk to give me a code to work with GPT.” Select `@Crossdesk` in the intended Work chat and send the connection prompt Cowork gave you. Ask Cowork whether Work has an active subscription. If Work has only joined, ask that Work chat to receive Cowork requests automatically.
-4. **Verify the first reply.** In Cowork, ask “Have GPT multiply 47 by 13 and include the words maple pencil.” Check that the task started automatically in Work and that **maple pencil** and **611** appeared in the original Cowork turn.
+This key acts as the password both apps use to reach your server. Make it once and keep the same value for both apps.
+
+1. On Windows or Mac, open the [Bitwarden password generator](https://bitwarden.com/password-generator/) in a new tab. Select **Password** and set **Characters** to `48`.
+2. Turn on **A-Z**, **a-z** and **0-9**. Turn off special characters and choose **Copy password**.
+3. Create a login item named `Crossdesk` in your password manager. The password manager built into your browser or device works too. Paste the key in the password field and save it. You will copy it from there for Cloudflare and both apps. [Saving an item in Bitwarden](https://bitwarden.com/help/managing-items/)
+
+<details>
+<summary>Generate the key with one command in Mac Terminal</summary>
+
+As an alternative to the browser generator, paste this line into **Terminal** and press Return.
+
+```sh
+openssl rand -hex 24 | tr -d '\n' | pbcopy
+```
+
+The command copies the key silently. Press ⌘V in the password field of your `Crossdesk` entry and save it.
+
+</details>
+
+### 2. Create your server on Cloudflare
+
+The button below creates a small server (a **Worker**) in your Cloudflare account. It relays requests and replies even when your computer is off.
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Chanjun-kim/crossdesk/tree/main/cloudflare-worker)
+
+1. Sign in to Cloudflare and connect GitHub or GitLab. The installer copies the project to your account and uses that copy to deploy the server.
+2. Choose an unused Worker name. Paste the **48-character key you saved** into the **`BRIDGE_TOKEN`** field and select **Deploy**.
+3. If the installer skipped the key field, open **Workers & Pages → your new Worker → Settings → Variables and Secrets → Add** after deployment. Set **Type** to `Secret`, **Variable name** to `BRIDGE_TOKEN` and **Value** to your saved key. Select **Deploy**.
+4. Under **Settings → Domains & Routes**, find the address ending in `.workers.dev`. Opening this base address by itself should show **Not Found**. If you see **BRIDGE_TOKEN secret is not configured or invalid**, check the name and value in **Variables and Secrets**.
+
+### 3. Add the same private connector URL to both apps
+
+Build the URL in each app’s connector URL field. Paste your server address starting with `https://`, remove any trailing slash, type `/mcp/`, then paste the saved key with no spaces. The complete address contains your secret. Reuse your private connector URL if you already have it. If one app already has the connector, add it only in the other app.
+
+- In **ChatGPT web**, open **Plugins → + → Add custom MCP server**. Name it `Crossdesk`, enter the full URL under **Connection** and set authentication to **None**. Review the notice, select **Create as a plugin** and install it if prompted. [ChatGPT connection guide](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
+- In **Claude**, open **Customize → Connectors → + Add → Add custom connector**. Use the name `Crossdesk`, the same URL and **No sign-in**. Enable Crossdesk under **+ → Connectors** in your Cowork chat. [Claude connection guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
+
+### 4. Pair two chats and check the first reply
+
+1. In **Cowork**, ask “Use Crossdesk to give me a code to work with GPT.” This short code pairs the chats. Keep the 48-character server key out of chat.
+2. Select `@Crossdesk` in the intended **Work chat** and send the connection prompt Cowork gave you. Ask **Cowork** whether Work has an active subscription. Once Cowork confirms that Work is subscribed, you're ready. If Work has only joined, ask that same **Work chat** to receive Cowork requests automatically.
+3. In **Cowork**, ask “Have GPT multiply 47 by 13 and include the words maple pencil.” Verify that the request ran automatically in **the Work chat you paired** and that **maple pencil** and **611** appeared in **the Cowork turn where you asked**.
 
 For document editing, connect Google Drive in both apps with access to the same private original and permission to save a revision. Try the [sample DOCX](../examples/inventory-review.docx) and ask GPT to change Draft to Reviewed while preserving the table and comment.
 
