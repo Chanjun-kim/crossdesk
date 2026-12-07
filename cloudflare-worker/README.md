@@ -1,56 +1,37 @@
 # Self-host Crossdesk on Cloudflare
 
-One deployment pairs your own ChatGPT Work and Claude Cowork chats. Cowork can wake a subscribed Work chat and receive its reply. When Work sends a task to Cowork, continue in the paired Cowork chat using the prompt Work returns.
+Crossdesk lets Claude Cowork send a task to a paired ChatGPT Work chat and receive the answer in the originating turn. In the other direction, Work saves the task for the next Cowork turn. [한국어 설치 안내](../README.md)
 
-## Deploy
+## Set up and test
 
-You need a Cloudflare account with Workers and SQLite-backed Durable Objects, a ChatGPT account with access to custom MCP connections and Work event automations, and a Claude account with Cowork and remote connectors. Use a private connector in each app. Both apps also need access to private Google Drive storage for the attachment workflow.
+You need a private custom connector in each app and permission to create Work event automations. To get help, give an assistant this repository URL and ask it to walk you through setup. Enter secrets yourself in the provider settings.
 
-1. Generate a new secret in your password manager, for example 48 random letters and digits. Save it there. The Worker accepts at least 32 characters from letters, digits, underscore and hyphen. Generate a distinct secret for each deployment.
-2. Use the button below. Select your account, create the Worker, and supply the secret as `BRIDGE_TOKEN`. If the setup wizard skips the secret, add it as a **Secret** under the Worker's **Settings → Variables and Secrets** and deploy the change. The configuration provisions the SQLite Durable Object and its binding. [Cloudflare Deploy buttons](https://developers.cloudflare.com/workers/platform/deploy-buttons/)
-3. Copy the Worker's HTTPS URL from Cloudflare. The default format is `https://<worker>.<your-subdomain>.workers.dev`. Append `/mcp/<BRIDGE_TOKEN>` and substitute your saved secret. Use the complete URL only in the two private connector settings. A custom domain is optional.
-4. Register the connectors and pair the chats as described below.
+1. **Prepare the server.** If you have a personal Crossdesk Worker, reuse its connector URL. Otherwise, generate 48 random letters and digits in your password manager. Use the button below with your Cloudflare and GitHub or GitLab accounts. Choose an unused Worker name and enter the saved key as `BRIDGE_TOKEN`. If the wizard skips that field, add it as a **Secret** under the Worker's **Settings → Variables and Secrets** and apply the change.
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Chanjun-kim/crossdesk/tree/main/cloudflare-worker)
+   [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Chanjun-kim/crossdesk/tree/main/cloudflare-worker)
 
-### Deploy from a full clone
+2. **Connect both apps.** Enter `https://<worker>.<subdomain>.workers.dev/mcp/<BRIDGE_TOKEN>` only in the two private connectors, both named `Crossdesk`. Use your deployed host and saved key, with a single slash before `mcp`.
+   - **ChatGPT web:** open **Plugins → + → Add custom MCP server**, select **None** for authentication, choose **Create as a plugin**, and install it if prompted. [ChatGPT connection guide](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
+   - **Claude:** open **Customize → Connectors → + Add → Add custom connector**, choose **No sign-in**, then enable Crossdesk under **+ → Connectors** in your Cowork chat. [Claude connection guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
+3. **Pair the chats.** In Cowork, ask “Use Crossdesk to give me a code to work with GPT.” Select `@Crossdesk` in the intended Work chat and send the connection prompt Cowork gave you. Ask Cowork whether Work has an active subscription. If Work has only joined, ask that Work chat to receive Cowork requests automatically.
+4. **Verify the first reply.** In Cowork, ask “Have GPT multiply 47 by 13 and include the words maple pencil.” Check that the task started automatically in Work and that **maple pencil** and **611** appeared in the original Cowork turn.
 
-From the root of your clone, use a supported Node.js LTS release and npm. The first deploy creates the Worker in your selected account. Until the secret is set, it returns HTTP 503. Enter the saved secret at Wrangler’s interactive prompt.
-
-```sh
-cd cloudflare-worker
-npm ci
-npx wrangler login
-npx wrangler whoami
-npx wrangler deploy
-npx wrangler secret put BRIDGE_TOKEN
-```
-
-Pick an unused Worker name in your account before deploying. Change `name` in your copy of [wrangler.jsonc](wrangler.jsonc) if needed. Keep configuration changes there so subsequent deploys apply them. Your account bears its Cloudflare usage. [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) · [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)
-
-## Connect the chats
-
-- **ChatGPT.** In Plugins, add a custom HTTPS MCP server named `Crossdesk`, use the complete private URL and select no additional authentication. Review the discovered tools. Keep access personal. Use a Work chat that can create an event automation. The Worker supplies the role guide over MCP. The matching [Work skill](../plugins/chat-bridge-work/skills/chat-bridge-work/SKILL.md) is also included. [OpenAI connection guide](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) · [MCP Events](https://developers.openai.com/plugins/build/mcp-events)
-- **Claude Cowork.** Add a private remote connector named `Crossdesk` with the same URL and enable the [Cowork skill](../plugins/chat-bridge-cowork/skills/chat-bridge-cowork/SKILL.md) for the chat. To package it for personal skill upload, run `git archive --format=zip --output=../chat-bridge-cowork.zip HEAD:plugins/chat-bridge-cowork/skills` in a full clone. [Claude connection guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
-- **Pair and test.** In Cowork, ask “Give me a code to work with GPT.” Paste its connection prompt into the intended Work chat. In Cowork, ask whether Work has an active subscription. Once active, try “Ask GPT to multiply 47 by 13 and bring back the answer.” Look for 611 in the originating turn and a matching task in Work. To check renewal, keep the same chats and automation, wait more than one hour, and repeat with a new question. Check the subscription expiry advanced and that the second answer arrived.
-- **Documents.** Connect Google Drive in both apps with access to the same private files. Upload the [fictional DOCX](../examples/inventory-review.docx) in Cowork and ask GPT to change the review status from Draft to Reviewed and check the table and comment. Cowork's instructions call for verifying the uploaded bytes and restricted access before sharing the link. Work creates a separate revision and returns the private link. A joint review uses one revision. Explicitly requesting independent versions produces two. An unavailable connector, file or write permission can block this workflow.
+For document editing, connect Google Drive in both apps with access to the same private original and permission to save a revision. Try the [sample DOCX](../examples/inventory-review.docx) and ask GPT to change Draft to Reviewed while preserving the table and comment.
 
 ## Data and access
 
-| Component | What it does |
-| --- | --- |
-| Worker | Exposes the remote MCP endpoint, checks the private URL, handles tool calls and signs webhook deliveries. Your computer can be offline. |
-| SQLite-backed Durable Object | Keeps pairing and subscription state, signing material, queued requests and replies so the chats can operate at different times. Each deployment uses its own storage. |
-| Durable Object alarm | Purges expired bodies and inactive case state. Continuing past expiry requires a renewal request from ChatGPT; verify renewal with the one-hour check above. |
-| Google Drive | Holds original files and revisions under your Google permissions. Crossdesk relays the private link and edit brief. |
+The Worker handles MCP requests. Its SQLite-backed Durable Object stores pairing state, webhook signing material, message bodies and replies. By default, a body is available for up to one hour. A peer read shortens that to at most 15 more minutes. An alarm cleans up expired data. The default idle-case window is 24 hours. Chat history, Drive files, provider logs and backups have separate retention settings. Usage is billed to your Cloudflare account. [Configuration](wrangler.jsonc) · [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) · [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)
 
-The defaults in [wrangler.jsonc](wrangler.jsonc) give a message body up to one hour. A peer read shortens that to at most 15 more minutes. The default idle-case window is 24 hours. Activity can extend a case beyond that window. Provider backups, Cloudflare logs, app conversation histories and documents saved on Drive have separate retention settings. Treat request URLs in logs and screenshots as secrets.
+Use one deployment per person. With the default `ALLOW_CODE_RECOVERY=true`, anyone with the connector URL and a valid case code can recover either chat's role. Keep both private. To rotate the URL, set a new `BRIDGE_TOKEN`, update both connectors, and check the Work subscription again.
 
-A deployment is intended for **one person**. The private URL grants access to the connector. With `ALLOW_CODE_RECOVERY=true`, someone who has that URL and a valid case code can recover either chat's role in that case. Keep both private. Set the option to `false` to disable recovery by code. A chat that loses those credentials may then need a new pairing. To rotate a disclosed URL, generate a fresh secret, use `wrangler secret put BRIDGE_TOKEN`, update the private URL in both connectors and check the Work subscription and a new round trip. Rotation changes the endpoint and preserves the Durable Object's stored data.
+## Troubleshooting
 
-## Local verification
+- **Connection:** on the bare Worker URL, `Not Found` (404) is expected. A missing or invalid `BRIDGE_TOKEN` returns 503. If connector setup returns 404, check the full URL in its settings.
+- **Later requests:** to verify renewal, wait more than an hour and check that the subscription expiry advanced before sending a new request in the same chats. If it expired, ask Work to subscribe again. An end-to-end first install and automatic renewal on a fresh account still need live verification.
 
-Use a **full clone** for development. The parity check reads the sibling `plugins/` directory. From `cloudflare-worker/`:
+## Local development
+
+From `cloudflare-worker/` in a full clone, run:
 
 ```sh
 npm ci
@@ -59,6 +40,4 @@ npm test
 npx wrangler deploy --dry-run
 ```
 
-The suite uses a local Workers runtime, SQLite and simulated webhook callbacks. It checks pairing, signed event delivery, scoped replies, retries, retention and agreement between the server's guides and the distributed skills. For interactive local development, copy [.dev.vars.example](.dev.vars.example) to `.dev.vars`, set a fresh local-only secret and run `npm run dev`.
-
-If setup fails, HTTP 503 means the Worker secret is missing or invalid. HTTP 404 on the host root is expected. HTTP 404 during connector discovery calls for checking the full URL. If Cowork can send a message but Work does not start, check the Work subscription for that case in the paired chat. If only document requests fail, check the original file and private Drive access in each app.
+For a local Worker, copy [.dev.vars.example](.dev.vars.example) to `.dev.vars`, set a local-only key and run `npm run dev`. To deploy from the CLI, log in with `npx wrangler login`, check the account with `npx wrangler whoami`, choose an unused name in [wrangler.jsonc](wrangler.jsonc), run `npx wrangler deploy` and set the secret interactively with `npx wrangler secret put BRIDGE_TOKEN`.
