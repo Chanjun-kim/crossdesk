@@ -9,6 +9,9 @@
   // "routes": [
   //   { "pattern": "crossdesk.example.com", "custom_domain": true }
   // ],
+  // Optional private attachments: enable R2, create a dedicated private bucket,
+  // then uncomment and set its name. See README for expiry protection.
+  // "r2_buckets": [{ "binding": "FILES", "bucket_name": "crossdesk-files" }],
   "durable_objects": {
     "bindings": [
       {

@@ -53,15 +53,21 @@ Build the URL in each app’s connector URL field. Paste your server address sta
 2. Select `@Crossdesk` in the intended **Work chat** and send the connection prompt Cowork gave you. Ask **Cowork** whether Work has an active subscription. Once Cowork confirms that Work is subscribed, you're ready. If Work has only joined, ask that same **Work chat** to receive Cowork requests automatically.
 3. In **Cowork**, ask “Have GPT multiply 47 by 13 and include the words maple pencil.” Verify that the request ran automatically in **the Work chat you paired** and that **maple pencil** and **611** appeared in **the Cowork turn where you asked**.
 
-For document editing, connect Google Drive in both apps with access to the same private original and permission to save a revision. Try the [sample DOCX](../examples/inventory-review.docx) and ask GPT to change Draft to Reviewed while preserving the table and comment.
+### Optional private file transfers without Drive (experimental)
+
+Text-only installs can skip this section. To use files, enable R2 on your Cloudflare account and create a dedicated private bucket. Leave public access disabled. Add an object lifecycle rule deleting the prefix `crossdesk-files/` after one day, so objects can also expire if the Worker is removed. In your deployment copy of [wrangler.jsonc](wrangler.jsonc), uncomment `r2_buckets`, set `bucket_name` to that bucket, keep the binding name `FILES`, and redeploy. Refresh the connector's tool list if an existing chat cannot see `prepare_bridge_file`. [Enable R2](https://developers.cloudflare.com/r2/get-started/) · [Object lifecycle rules](https://developers.cloudflare.com/r2/buckets/object-lifecycles/)
+
+Attach the [sample DOCX](../examples/inventory-review.docx) in Cowork and ask GPT to change Draft to Reviewed while preserving the table and comment. Open the revision returned in the originating chat. Both file runtimes need permission to read the file and send binary requests to your Worker host. Live host compatibility must be checked in your chats. Private Drive and existing accessible shared-file links remain available.
 
 ## Data and access
 
 The Worker handles MCP requests. Its SQLite-backed Durable Object stores pairing state, webhook signing material, message bodies and replies. By default, a body is available for up to one hour. A peer read shortens that to at most 15 more minutes. An alarm cleans up expired data. Chat history, Drive files, provider logs and backups have separate retention settings. Usage is billed to your Cloudflare account. [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) · [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)
 
+With file transfer enabled, R2 temporarily holds each exact original or revision. SQLite keeps its name, size, hash and access metadata. Each transfer reserves up to 4 MiB, with eight slots per case and 128 per deployment, including unfinished transfers. Access expires one hour after reservation. The cleanup alarm deletes expired objects and metadata. The bucket lifecycle rule provides independent object cleanup. Download links are bearer credentials until expiry. Keep them within the intended chats and avoid recording file URLs in access logs. Save revisions before expiry. [R2 pricing](https://developers.cloudflare.com/r2/pricing/)
+
 The deployment configuration keeps a chat pair for 30 days after its last Crossdesk activity. Sending a task or checking its status restarts that period. Automatic Work subscription renewals do not extend it. To apply the new window to an older deployment, set `CASE_IDLE_SECONDS` to `2592000` in your Worker configuration and redeploy. If a pairing has already expired, pair the same chats again with a fresh code. [Worker configuration](wrangler.jsonc)
 
-Use one deployment per person. With the default `ALLOW_CODE_RECOVERY=true`, anyone with the connector URL and a valid case code can recover either chat's role. Keep both private. To rotate the URL, set a new `BRIDGE_TOKEN`, update both connectors, and check the Work subscription again.
+Use one deployment per person. With the default `ALLOW_CODE_RECOVERY=true`, anyone with the connector URL and a valid case code can recover either chat's role. Keep both private. Rotating the connector key immediately invalidates existing temporary file URLs. To rotate the URL, set a new `BRIDGE_TOKEN`, update both connectors, and check the Work subscription again.
 
 ## Troubleshooting
 

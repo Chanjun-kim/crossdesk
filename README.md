@@ -61,4 +61,15 @@ openssl rand -hex 24 | tr -d '\n' | pbcopy
 
 두 채팅은 마지막으로 Crossdesk를 사용한 뒤 **30일** 동안 연결돼요. 그 안에 작업을 보내거나 연결 상태를 확인하면 그때부터 다시 30일이에요. 30일 내내 사용하지 않았다면 같은 두 채팅에서 4단계의 새 코드로 다시 연결하세요.
 
-문서를 함께 수정하려면 양쪽 앱에 같은 비공개 파일을 읽고 수정본을 저장할 수 있는 Google Drive를 연결하세요. [예제 DOCX](examples/inventory-review.docx) · [데이터 보관과 비용](cloudflare-worker/README.md#data-and-access) · [Apache-2.0](LICENSE)
+### 파일도 주고받으려면 (선택)
+
+텍스트 작업은 4단계까지면 됩니다. **Google Drive 없이 DOCX 원본과 수정본을 주고받으려면** 내 Cloudflare 계정의 임시 파일 저장소(R2)를 켤 수 있어요. 이 경로는 실험 단계예요. 두 앱의 파일 실행 환경에서 내 Worker 주소로 다운로드와 업로드가 모두 가능해야 합니다.
+
+1. **Cloudflare → R2 Object Storage**에서 R2를 활성화하고 Crossdesk 전용 버킷을 하나 만드세요. 파일을 담는 공간이에요. 공개 액세스는 꺼 두세요. 무료 제공량을 넘으면 이 계정에 요금이 부과됩니다. [R2 시작 안내](https://developers.cloudflare.com/r2/get-started/)
+2. 버킷의 **Settings → Object lifecycle rules**에서 접두사 `crossdesk-files/`에 **1일 뒤 객체 삭제** 규칙을 추가하세요. Worker는 파일 링크를 1시간 뒤 만료시키고 파일을 삭제합니다. 이 규칙은 Worker를 끈 경우에도 저장소에서 정리하기 위한 예비 수단이에요. [수명 주기 설정](https://developers.cloudflare.com/r2/buckets/object-lifecycles/)
+3. 내 배포용 코드의 [Worker 설정](cloudflare-worker/wrangler.jsonc)에서 `"r2_buckets"` 줄 앞의 `//`를 지우고 `bucket_name`에 방금 만든 버킷 이름을 넣은 뒤 다시 배포하세요. 연결 이름 `FILES`는 그대로 둡니다. 기존 채팅에서 새 파일 도구가 보이지 않으면 커넥터의 도구 목록을 새로고침하세요.
+4. [가상 DOCX](examples/inventory-review.docx)를 Cowork에 첨부하고 **“GPT랑 이 문서 표의 Draft를 Reviewed로 고쳐줘. 메모는 유지해줘”**라고 요청하세요. 원래 Cowork 채팅에서 받은 수정본을 열어 표와 메모를 확인하세요. 파일 실행 환경의 네트워크 접근이 차단되면 해당 단계에서 멈춥니다.
+
+파일당 최대 4 MiB예요. 원본과 수정본은 각각 저장됩니다. 다운로드 링크를 가진 사람은 만료 전까지 파일을 받을 수 있으니 공유 범위를 지켜주세요. 보관하려는 수정본은 만료 전에 내려받으세요. 서버 비밀키를 교체하면 기존 파일 링크는 바로 만료돼요. 이미 두 앱 모두 열 수 있는 비공개 Drive 파일은 기존 링크로도 협업할 수 있어요.
+
+[데이터 보관과 비용](cloudflare-worker/README.md#data-and-access) · [Apache-2.0](LICENSE)

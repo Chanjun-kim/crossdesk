@@ -8,7 +8,7 @@ export const SERVER_INSTRUCTIONS = [
   COWORK_PEER_NAMES,
   COWORK_DOCUMENT_WORKFLOW,
   RESULT_PRESENTATION,
-  "For a Cowork attachment the user wants Work to use, get the current Cowork guide and follow its private Drive upload steps before dispatching the file task. Respect narrower sharing instructions.",
+  "For a Cowork attachment the user wants Work to use, get the current Cowork guide and follow its attachment transfer steps before dispatching the file task. Respect narrower sharing instructions.",
   "Before handling Chat Bridge setup, subscriptions, Work requests, or event replies when detailed role instructions are not already in context, call get_bridge_guide(role='work' in ChatGPT Work, 'cowork' in Claude Cowork) and follow it.",
   "Only the Claude (Cowork) -> ChatGPT (Work) direction uses automatic event wakeup (bridge.work_requested). Claude Cowork has no native push/event subscription, so ChatGPT -> Claude messages are saved for the user to trigger on Claude's next turn.",
   "For a Chat Bridge case, treat join, connect, link, subscribe, 조인, 연결, 합류, and 구독 as the same setup request unless the user explicitly declines automation.",

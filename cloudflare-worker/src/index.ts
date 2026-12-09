@@ -1,3 +1,5 @@
+import { readBoundedRequestBytes } from "./request-body";
+import { FILE_TOOL, FILE_TOOL_NAME, signFilePath, validFileRoute } from "./files";
 import { COWORK_DOCUMENT_WORKFLOW, getBridgeGuide } from "./guides";
 import { EVENTS, SERVER_INSTRUCTIONS, SERVER_NAME, SERVER_VERSION, TOOLS } from "./mcp";
 import { CrossdeskVault, type DeliveryJob, type Env, type JsonObject } from "./vault";
@@ -93,46 +95,6 @@ function optionalString(args: Record<string, unknown>, key: string): string | nu
   return value;
 }
 
-async function readBoundedRequestBytes(request: Request, maxBytes: number): Promise<Uint8Array | null> {
-  const declared = request.headers.get("content-length");
-  if (declared !== null) {
-    const parsedLen = Number(declared);
-    if (Number.isFinite(parsedLen) && parsedLen > maxBytes) {
-      return null;
-    }
-  }
-  if (!request.body) return new Uint8Array(0);
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      if (!value) continue;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        try {
-          await reader.cancel();
-        } catch {
-          // ignore
-        }
-        return null;
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const merged = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    merged.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return merged;
-}
-
 async function deliverWorkEvent(
   ctx: ExecutionContext,
   vault: DurableObjectStub<CrossdeskVault>,
@@ -148,12 +110,26 @@ async function handleToolCall(
   env: Env,
   ctx: ExecutionContext,
   vault: DurableObjectStub<CrossdeskVault>,
+  origin: string,
   toolName: string,
   args: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
   switch (toolName) {
+    case FILE_TOOL_NAME: {
+      if (!env.FILES) throw new Error("Temporary file transfer is not enabled on this Worker");
+      const ticket = await vault.prepareFile(
+        requireString(args, "session_token"), optionalString(args, "message_id"),
+        requireString(args, "operation_key"), requireString(args, "filename"),
+        args.byte_length, requireString(args, "sha256"),
+      );
+      const key = env.BRIDGE_TOKEN!.trim();
+      const [upload, download] = await Promise.all([
+        signFilePath(key, ticket.upload_url), signFilePath(key, ticket.download_url),
+      ]);
+      return { ...ticket, upload_url: origin + upload, download_url: origin + download };
+    }
     case "get_bridge_guide":
-      return getBridgeGuide(args.role) as unknown as Record<string, unknown>;
+      return { ...getBridgeGuide(args.role), file_transfer_enabled: Boolean(env.FILES) };
 
     case "start_bridge_handoff":
       return await vault.startBridgeHandoff(
@@ -454,6 +430,12 @@ export default {
     }
 
     const url = new URL(request.url);
+    if (env.FILES && url.pathname.startsWith("/files/")) {
+      if (!await validFileRoute(url, routeToken)) {
+        return new Response("Not Found", { status: 404, headers: { "cache-control": "no-store" } });
+      }
+      return getVaultStub(env).fetch(request);
+    }
     const expectedPath = `/mcp/${routeToken}`;
     if (!(await timingSafeEqualStr(url.pathname, expectedPath))) {
       return new Response("Not Found", { status: 404, headers: { "cache-control": "no-store" } });
@@ -591,7 +573,7 @@ export default {
     }
 
     if (method === "tools/list") {
-      return jsonResponse({ jsonrpc: "2.0", id, result: { tools: TOOLS } });
+      return jsonResponse({ jsonrpc: "2.0", id, result: { tools: env.FILES ? [...TOOLS, FILE_TOOL] : TOOLS } });
     }
 
     if (method === "resources/list") {
@@ -630,7 +612,7 @@ export default {
           ? (params.arguments as Record<string, unknown>)
           : {};
       try {
-        const structured = await handleToolCall(env, ctx, vault, toolName, toolArgs);
+        const structured = await handleToolCall(env, ctx, vault, url.origin, toolName, toolArgs);
         // Existing Cowork chats can reuse a cached tool schema and guide across releases.
         const dispatchReceipt = toolName === "request_bridge_work" || toolName === "resume_bridge_work";
         const waitingForFile = toolName === "wait_bridge_work_reply" &&

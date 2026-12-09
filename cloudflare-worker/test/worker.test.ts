@@ -283,7 +283,7 @@ describe("Crossdesk Cloudflare Worker + SQLite Durable Object", () => {
 
     // tools/list, events/list, get_bridge_guide
     const tools = (await rpc("tools/list")).json!.result.tools;
-    expect(tools.length).toBe(13);
+    expect(tools.length).toBe(14);
     const events = (await rpc("events/list")).json!.result.events;
     expect(events.map((e: any) => e.name)).toEqual(["bridge.work_requested", "bridge.cowork_joined"]);
 
@@ -367,6 +367,90 @@ describe("Crossdesk Cloudflare Worker + SQLite Durable Object", () => {
     expect(checked.messages).toContainEqual(expect.objectContaining({
       body: answer.message, sender: "cowork", reply_to: posted.message_id,
     }));
+  });
+
+  it("keeps file transfer optional on text-only deployments", async () => {
+    const ctx = createExecutionContext();
+    async function withoutBucket(method: string, params = {}) {
+      const request = new Request("https://crossdesk.test" + MCP_PATH, { method: "POST",
+        headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+      const res = await worker.fetch(request, { ...typedEnv, FILES: undefined }, ctx);
+      return (await res.json() as any).result;
+    }
+    expect((await withoutBucket("tools/list")).tools).toHaveLength(13);
+    expect((await withoutBucket("tools/call", { name: "get_bridge_guide", arguments: { role: "cowork" } }))
+      .structuredContent.file_transfer_enabled).toBe(false);
+    expect((await withoutBucket("tools/call", { name: "prepare_bridge_file" })).isError).toBe(true);
+    await waitOnExecutionContext(ctx);
+  });
+
+  it("transfers exact file bytes and replies under the event's one-request grant", async () => {
+    const { code, cwTok, wkTok } = await createJoinedPair("binary");
+    await subscribeWork(code, wkTok, VALID_CB, VALID_SECRET, undefined, true);
+    const source = { session_token: cwTok, filename: "표.txt", operation_key: "file-a", byte_length: 5, sha256: await sha256Hex("Draft") };
+    const reserve = async (args: Record<string,unknown>) => {
+      const res = await callTool("prepare_bridge_file", args);
+      expect(res.isError).toBe(false);
+      return res.structuredContent!;
+    };
+    const file = await reserve(source);
+    expect((await reserve(source)).upload_url === file.upload_url).toBe(true);
+    for (const patch of [{ byte_length: 10_000_000 }, { filename: "../a" }, { sha256: "0".repeat(64) }]) {
+      expect((await callRejectedTool("prepare_bridge_file", { ...source, ...patch })).isError).toBe(true);
+    }
+    const get = (url: string, method = "GET") => exports.default.fetch(url, { method });
+    const put = (url: string, body: string) => exports.default.fetch(url, { method: "PUT", body });
+    expect((await get(file.download_url)).status).toBe(404);
+    const ctx = createExecutionContext();
+    const noVault = { idFromName() { throw new Error("An invalid file URL reached the vault"); } } as unknown as Env["VAULT"];
+    const rotated = { ...typedEnv, VAULT: noVault, BRIDGE_TOKEN: "test-rotation".repeat(4) };
+    expect((await worker.fetch(new Request(file.download_url), rotated, ctx)).status).toBe(404);
+    const changed = file.upload_url.slice(0, -1) + (file.upload_url.endsWith("0") ? "1" : "0");
+    expect((await worker.fetch(new Request(changed), { ...typedEnv, VAULT: noVault }, ctx)).status).toBe(404);
+    expect((await get(file.upload_url)).status).toBe(405);
+    expect((await put(file.download_url, "Draft")).status).toBe(405);
+    expect((await put(file.upload_url, "draft")).status).toBe(422);
+    expect((await put(file.upload_url, "drafts")).status).toBe(413);
+    expect((await put(file.upload_url, "Draft")).status).toBe(204);
+    expect((await put(file.upload_url, "Draft")).status).toBe(204);
+    expect((await put(file.upload_url, "other")).status).toBe(422);
+    let eventToken = "";
+    mockWebhook(VALID_CB, opts => {
+      eventToken = JSON.parse(opts.body).data.request_token;
+      return { statusCode: 200, data: "{}" };
+    });
+    const sent = (await callTool("request_bridge_work", {
+      session_token: cwTok, operation_key: "edit-file", message: file.download_url,
+    })).structuredContent!;
+    const event = { session_token: eventToken, message_id: sent.message_id };
+    const read = (await callTool("read_bridge_handoff", event)).structuredContent!;
+    const download = await get(read.requested_message.body);
+    expect(download.headers.get("content-type")).toBe("application/octet-stream");
+    expect(download.headers.get("content-disposition")).toMatch(/^attachment;/);
+    expect(download.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(await download.text()).toBe("Draft");
+    const edit = { ...event, filename: "revision.txt", operation_key: "rev-1", byte_length: 8, sha256: await sha256Hex("Reviewed") };
+    expect((await callRejectedTool("prepare_bridge_file", { ...edit, message_id: "other" })).isError).toBe(true);
+    const revision = await reserve(edit);
+    expect((await put(revision.upload_url, "Reviewed")).status).toBe(204);
+    const unused = await reserve({ ...edit, operation_key: "unused" });
+    await callTool("complete_bridge_work", { ...event, reply: revision.download_url });
+    expect((await put(unused.upload_url, "Reviewed")).status).toBe(404);
+    expect((await callRejectedTool("prepare_bridge_file", edit)).isError).toBe(true);
+    const result = (await callTool("get_bridge_work_result", { session_token: cwTok, message_id: sent.message_id })).structuredContent!;
+    expect(await (await get(result.reply.body)).text()).toBe("Reviewed");
+    expect(await (await get(file.download_url)).text()).toBe("Draft");
+    const bucket = typedEnv.FILES!;
+    const objectKey = "crossdesk-files/" + new URL(file.download_url).pathname.split("/")[3];
+    expect(await bucket.head(objectKey) !== null).toBe(true);
+    const stub = getVaultStub();
+    await runInDurableObject(stub, (_instance, state) => {
+      state.storage.sql.exec("UPDATE bridge_file SET expires=0 WHERE code=?", code);
+    });
+    expect((await get(file.download_url)).status).toBe(404);
+    expect((await put(file.upload_url, "Draft")).status).toBe(404);
+    await runDurableObjectAlarm(stub);
+    expect(await bucket.head(objectKey)).toBeNull();
   });
 
   it("relays complete 100k documents both ways, pages the exact event and preserves private file links", async () => {

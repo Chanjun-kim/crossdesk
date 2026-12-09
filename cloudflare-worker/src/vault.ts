@@ -1,3 +1,4 @@
+import { FileTransfers } from "./files";
 import { DurableObject } from "cloudflare:workers";
 import { COWORK_ATTACHMENT_GUIDE, COWORK_DOCUMENT_WORKFLOW, DOCUMENT_GUIDE, HTML_WORK_DELIVERY, RESULT_LOOKUP, RESULT_PRESENTATION } from "./guides";
 import {
@@ -18,6 +19,7 @@ export type FlatJsonObject = Record<string, JsonPrimitive>;
 export type JsonObject = Record<string, JsonPrimitive | string[] | FlatJsonObject | FlatJsonObject[] | Record<string, JsonPrimitive | string[]>>;
 
 export interface Env {
+  FILES?: R2Bucket;
   VAULT: DurableObjectNamespace<CrossdeskVault>;
   BRIDGE_TOKEN?: string;
   CONNECTOR_LABEL?: string;
@@ -185,6 +187,7 @@ function assertIntent(intent: unknown): "setup" | "task" {
 
 export class CrossdeskVault extends DurableObject<Env> {
   private readonly sql: SqlStorage;
+  private files!: FileTransfers;
   private stateKey = "";
   private recoveryFailTimestamps: number[] = [];
 
@@ -407,10 +410,9 @@ export class CrossdeskVault extends DurableObject<Env> {
       CREATE INDEX IF NOT EXISTS idx_sub_secret_purge ON event_subscription(secret_purge_at) WHERE secret_b64 IS NOT NULL;
     `);
 
+    this.files = new FileTransfers(this.sql, this.stateKey);
     if (migrated || backfilledTitles.rowsWritten > 0 || backfilledSecrets.rowsWritten > 0) {
-      this.ctx.blockConcurrencyWhile(async () => {
-        await this.scheduleNextAlarm();
-      });
+      this.ctx.blockConcurrencyWhile(() => this.scheduleNextAlarm());
     }
   }
 
@@ -544,6 +546,11 @@ export class CrossdeskVault extends DurableObject<Env> {
     const now = nowSeconds();
     const candidates: number[] = [];
 
+    if (this.env.FILES) {
+      const deadline = this.files.nextExpiry();
+      if (deadline !== null) candidates.push(deadline);
+    }
+
     const nextMsg = this.firstRow<{ next_at: number | null }>(
       "SELECT MIN(purge_at) AS next_at FROM bridge_message WHERE body IS NOT NULL",
     );
@@ -642,6 +649,7 @@ export class CrossdeskVault extends DurableObject<Env> {
   private deleteCase(code: string): void {
     const workKey = this.eventKey(code, WORK_EVENT);
     const joinKey = this.eventKey(code, JOIN_EVENT);
+    this.files.expireCase(code);
     this.sql.exec("DELETE FROM bridge_work_request WHERE code = ?", code);
     this.sql.exec("DELETE FROM bridge_connection WHERE code = ?", code);
     this.sql.exec("DELETE FROM bridge_message WHERE code = ?", code);
@@ -652,6 +660,7 @@ export class CrossdeskVault extends DurableObject<Env> {
 
   async alarm(): Promise<void> {
     this.purgeExpired(nowSeconds());
+    if (this.env.FILES) await this.files.cleanup(this.env.FILES);
     await this.scheduleNextAlarm();
   }
 
@@ -1480,6 +1489,39 @@ export class CrossdeskVault extends DurableObject<Env> {
     return row;
   }
 
+  async prepareFile(token: string, messageId: string | null, operationKey: string, filename: string, size: unknown, sha256: string) {
+    if (!this.env.FILES) throw new Error("Temporary file transfer is not enabled");
+    const grant = token.startsWith(EVENT_TOKEN_PREFIX)
+      ? await this.verifyEventRequestToken(token, boundedText(messageId, 64)) : null;
+    const now = nowSeconds();
+    let code: string;
+    let scope: string;
+    if (grant) {
+      if (this.activeEventRequest(grant, messageId!, now).reply_message_id) throw new Error("Work reply already saved");
+      code = grant.code;
+      scope = messageId!;
+    } else {
+      const { invitation, role } = this.membership(token, now);
+      if (!invitation.recipient_token) throw new Error("Pair the two chats before transferring a file");
+      code = String(invitation.code);
+      scope = role;
+    }
+    const ticket = await this.files.reserve(code, scope, boundedText(operationKey, 100), filename, size, sha256,
+      grant ? JSON.stringify(grant) : null);
+    await this.scheduleNextAlarm();
+    return ticket;
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    return this.files.serve(request, this.env.FILES, (grant, messageId) => {
+      try {
+        return !this.activeEventRequest(JSON.parse(grant) as EventRequestGrant, messageId, nowSeconds()).reply_message_id;
+      } catch {
+        return false;
+      }
+    });
+  }
+
   async readBridgeTextPage(sessionToken: string, messageIdInput: string, offset: unknown, source: unknown): Promise<JsonObject> {
     const messageId = boundedText(messageIdInput, 64);
     if (typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0 || offset >= MAX_TEXT_UNITS) {
@@ -1743,7 +1785,8 @@ export class CrossdeskVault extends DurableObject<Env> {
 
     if (role === "cowork" && joined) {
       result.document_workflow = COWORK_DOCUMENT_WORKFLOW;
-      result.attachment_handoff = COWORK_ATTACHMENT_GUIDE;
+      result.file_transfer_enabled = Boolean(this.env.FILES);
+      result.attachment_handoff = DOCUMENT_GUIDE + "\n\n" + COWORK_ATTACHMENT_GUIDE;
       result.result_lookup = RESULT_LOOKUP;
     }
 

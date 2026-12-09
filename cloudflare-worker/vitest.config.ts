@@ -8,6 +8,7 @@ export default defineConfig({
       verbose: false,
       wrangler: { configPath: "./wrangler.jsonc" },
       miniflare: {
+        r2Buckets: ["FILES"],
         bindings: {
           BRIDGE_TOKEN: randomBytes(32).toString("base64url"),
         },
