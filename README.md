@@ -46,6 +46,8 @@ openssl rand -hex 24 | tr -d '\n' | pbcopy
 3. 키 입력칸이 없었다면 배포가 끝난 뒤 **Workers & Pages → 방금 만든 Worker → Settings → Variables and Secrets → Add**로 가세요. **Type**은 `Secret`, **Variable name**은 `BRIDGE_TOKEN`, **Value**는 저장한 48자 키로 입력하고 **Deploy**를 누르세요.
 4. 같은 Worker의 **Settings → Domains & Routes**에서 `.workers.dev`로 끝나는 주소를 확인하세요. 이 기본 주소만 열었을 때 **Not Found**가 보이면 다음 단계로 가세요. **BRIDGE_TOKEN secret is not configured or invalid**가 보이면 위의 **Variables and Secrets**에서 키의 이름과 값을 다시 설정하세요.
 
+위 버튼으로 설치했다면 바로 **3단계**로 가세요. **터미널로 배포할 때는** 이 저장소에 포함된 Wrangler를 사용하세요. Cloudflare의 새 CLI인 `cf`로 전환하는 건 선택 사항이에요. [Wrangler 배포와 `cf` 전환 안내(영문)](cloudflare-worker/README.md#wrangler-and-the-cloudflare-cli)
+
 ### 3. 같은 연결 주소를 두 앱에 등록하기
 
 각 앱의 **커넥터 주소 입력칸**에서 바로 완성하세요. 먼저 `https://`로 시작하는 내 서버 주소를 붙여넣고, 끝에 슬래시가 있으면 지우세요. 이어서 `/mcp/`를 입력하고 **비밀번호 관리자에서 복사한 48자 키**를 공백 없이 붙여넣으세요. 완성한 주소에는 비밀키가 들어 있어요. 이미 내 비공개 연결 주소가 있으면 그대로 쓰고, 한쪽 앱에 이미 등록했다면 나머지 앱에만 추가하세요.

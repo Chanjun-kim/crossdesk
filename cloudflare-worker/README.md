@@ -85,4 +85,15 @@ npm test
 npx wrangler deploy --dry-run
 ```
 
-For a local Worker, copy [.dev.vars.example](.dev.vars.example) to `.dev.vars`, set a local-only key and run `npm run dev`. To deploy from the CLI, log in with `npx wrangler login`, check the account with `npx wrangler whoami`, choose an unused name in [wrangler.jsonc](wrangler.jsonc), run `npx wrangler deploy` and set the secret interactively with `npx wrangler secret put BRIDGE_TOKEN`.
+For a local Worker, copy [.dev.vars.example](.dev.vars.example) to `.dev.vars`, set a local-only key and run `npm run dev`.
+
+### Wrangler and the Cloudflare CLI
+
+Crossdesk ships with [wrangler.jsonc](wrangler.jsonc). From `cloudflare-worker/`, sign in with `npx wrangler login` and confirm the account with `npx wrangler whoami`.
+
+- **First deployment from the terminal.** Choose an unused Worker name in your configuration, run `npm run deploy`, then set the key from step 1 with `npx wrangler secret put BRIDGE_TOKEN`.
+- **Updating an existing Worker.** Use your deployment's configuration with the existing Worker name, routes, and `VAULT` Durable Object that holds chat pairings. If you enabled private files, check that `FILES` points to your existing R2 bucket. The repository template leaves R2 disabled. Run `npx wrangler deploy --dry-run` to inspect the bindings, then `npm run deploy`. If your configuration lives elsewhere, pass `--config <path>` to Wrangler for both commands (use `npm run deploy -- --config <path>` for the second).
+
+Cloudflare recommends its newer CLI, `cf`, for new and existing projects. You can use it alongside Wrangler for account tasks such as listing R2 buckets with `cf r2 buckets list`. It has its own sign-in command, `cf auth login`. [Cloudflare CLI overview](https://developers.cloudflare.com/cf/)
+
+To switch project builds and deployments to `cf`, start with `cf migrate --dry-run` in the directory containing your deployment's Wrangler configuration. When ready, run `cf migrate` and review the generated `cloudflare.config.ts`, including any Durable Object migration steps it flags. Check the same `VAULT` and optional `FILES` bindings, then run `cf build` and `cf deploy --dry-run` before your first deployment with `cf`. [Cloudflare's Wrangler migration guide](https://developers.cloudflare.com/cf/wrangler/)
